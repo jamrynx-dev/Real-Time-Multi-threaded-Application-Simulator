@@ -1,66 +1,93 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
-
-/**
- *
- * @author jam1n
- */
-import java.util.concurrent.Semaphore;
-
 public class SharedResource {
 
-    private Semaphore sem;
+    private CustomSemaphore sem;
     private SimulatorUI ui;
 
-    public SharedResource(SimulatorUI ui, int permits) {
+    // for monitor
+    private int availablePrinters;
+
+    // ================= CONSTRUCTOR =================
+    public SharedResource(SimulatorUI ui, int printers) {
         this.ui = ui;
-        this.sem = new Semaphore(permits);
+        this.sem = new CustomSemaphore(printers); // semaphore printers
+        this.availablePrinters = printers;        // monitor printers
     }
 
-    // Semaphore synchronization
-    public void useResource(int id) {
-        boolean acquired = false;
+    // ================= SEMAPHORE (PRINTER SYSTEM) =================
+    public void useSemaphoreResource(int id) {
+
+        boolean locked = false;
 
         try {
             ui.updateThreadState(id, "BLOCKED");
-            ui.log("Thread " + id + " waiting for semaphore");
+            ui.log("Thread " + id + " waiting for printer (Semaphore)");
 
-            sem.acquire();
-            acquired = true;
+            // 🔒 request printer
+            sem.lock();
+            locked = true;
 
             ui.updateThreadState(id, "RUNNING");
-            ui.log("Thread " + id + " acquired semaphore");
+            ui.log("Thread " + id + " started printing (Semaphore)");
 
-            Thread.sleep(2000);
+            // simulate printing pages
+            for (int i = 1; i <= 3; i++) {
+                ui.log("Thread " + id + " printing page " + i);
+                Thread.sleep(500);
+            }
+
+            ui.log("Thread " + id + " finished printing (Semaphore)");
 
         } catch (InterruptedException e) {
             ui.log("Thread " + id + " interrupted");
 
         } finally {
-            if (acquired) {
-                ui.log("Thread " + id + " released semaphore");
-                sem.release();
+            if (locked) {
+                ui.log("Thread " + id + " released printer (Semaphore)");
+
+                // 🔓 release printer
+                sem.unlock();
             }
         }
     }
 
-    // Monitor synchronization
+    // ================= MONITOR (PRINTER SYSTEM) =================
     public synchronized void useMonitorResource(int id) {
+
         try {
             ui.updateThreadState(id, "BLOCKED");
-            ui.log("Thread " + id + " waiting for monitor");
+            ui.log("Thread " + id + " waiting for printer (Monitor)");
+
+            // wait until printer is available
+            while (availablePrinters == 0) {
+                wait();
+            }
+
+            // take printer
+            availablePrinters--;
 
             ui.updateThreadState(id, "RUNNING");
-            ui.log("Thread " + id + " entered monitor");
+            ui.log("Thread " + id + " started printing (Monitor)");
+            ui.log("Printers left: " + availablePrinters);
 
-            Thread.sleep(2000);
+            // simulate printing
+            for (int i = 1; i <= 3; i++) {
+                ui.log("Thread " + id + " printing page " + i);
+                Thread.sleep(500);
+            }
+
+            ui.log("Thread " + id + " finished printing (Monitor)");
+
+            // release printer
+            availablePrinters++;
+
+            ui.log("Thread " + id + " released printer (Monitor)");
+            ui.log("Printers available: " + availablePrinters);
+
+            // 🔔 wake ALL waiting threads (important)
+            notifyAll();
 
         } catch (InterruptedException e) {
-            ui.log("Thread " + id + " interrupted");
+            ui.log("Thread " + id + " interrupted (Monitor)");
         }
-
-        ui.log("Thread " + id + " exited monitor");
     }
 }
