@@ -1,15 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
-
-/**
- *
- * @author jam1n
- */
-//public class SimThread {
-//    
-//}
 import javax.swing.SwingUtilities;
 
 public class SimThread implements Runnable {
@@ -17,11 +5,16 @@ public class SimThread implements Runnable {
     private int id;
     private SimulatorUI ui;
     private SharedResource resource;
+    private boolean finished = false;
 
     public SimThread(int id, SimulatorUI ui, SharedResource resource) {
         this.id = id;
         this.ui = ui;
         this.resource = resource;
+    }
+
+    public boolean isFinished() {
+        return finished;
     }
 
     private void updateState(String state) {
@@ -30,32 +23,23 @@ public class SimThread implements Runnable {
             ui.log("Thread " + id + " → " + state);
         });
     }
-    public void setResource(SharedResource resource) {
-        this.resource = resource;
-    }
 
-    
     @Override
-public void run() {
-    try {
-        updateState("READY");
-        Thread.sleep(1000);
+    public void run() {
+        try {
+            updateState("READY");
+            Thread.sleep(500);
 
-        String syncType = ui.getSyncType();
+            if (ui.getSyncType().equals("Semaphore")) {
+                resource.useSemaphoreResource(id);
+            } else {
+                resource.useMonitorResource(id);
+            }
 
-        if (syncType.equals("Monitor")) {
-            resource.useMonitorResource(id);
-        } else {
-            resource.useResource(id);
+            updateState("TERMINATED");
+
+        } catch (InterruptedException e) {
+                 updateState("BLOCKED");
         }
-
-        updateState("WAITING");
-        Thread.sleep(1000);
-
-        updateState("TERMINATED");
-
-    } catch (InterruptedException e) {
-        updateState("BLOCKED");
     }
-}
 }
