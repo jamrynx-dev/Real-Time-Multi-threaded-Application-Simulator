@@ -1,93 +1,108 @@
+import java.util.LinkedList;
+import java.util.Queue;
+
 public class SharedResource {
 
     private CustomSemaphore sem;
     private SimulatorUI ui;
 
-    // for monitor
-    private int availablePrinters;
+    // Queue for FIFO order (REAL PRINTER BEHAVIOR)
+    private Queue<Integer> queue = new LinkedList<>();
 
-    // ================= CONSTRUCTOR =================
-    public SharedResource(SimulatorUI ui, int printers) {
+    // Monitor condition
+    private boolean available = true;
+
+    public SharedResource(SimulatorUI ui, int permits) {
         this.ui = ui;
-        this.sem = new CustomSemaphore(printers); // semaphore printers
-        this.availablePrinters = printers;        // monitor printers
+        this.sem = new CustomSemaphore(permits);
     }
 
-    // ================= SEMAPHORE (PRINTER SYSTEM) =================
+    // ================= SEMAPHORE + QUEUE =================
     public void useSemaphoreResource(int id) {
 
-        boolean locked = false;
+        synchronized (this) {
+            queue.add(id);
+            ui.log("Printing Job " + id + " added to queue");
+        }
 
         try {
-            ui.updateThreadState(id, "BLOCKED");
-            ui.log("Thread " + id + " waiting for printer (Semaphore)");
+            // WAIT UNTIL IT'S THIS JOB'S TURN
+            synchronized (this) {
+                while (queue.peek() != id) {
+                    ui.updateThreadState(id, "BLOCKED");
+                    ui.log("Printing Job " + id + " waiting (Queue)");
+                    wait();
+                }
+            }
 
-            // 🔒 request printer
+            // SEMAPHORE LOCK
+            ui.log("Printing Job " + id + " waiting (Semaphore)");
             sem.lock();
-            locked = true;
 
             ui.updateThreadState(id, "RUNNING");
-            ui.log("Thread " + id + " started printing (Semaphore)");
+            ui.log("Printing Job " + id + " started printing (Semaphore)");
 
-            // simulate printing pages
+            // PRINT PAGES
             for (int i = 1; i <= 3; i++) {
-                ui.log("Thread " + id + " printing page " + i);
-                Thread.sleep(500);
+                ui.log("Printing Job " + id + " printing page " + i);
+                Thread.sleep(1000);
             }
 
-            ui.log("Thread " + id + " finished printing (Semaphore)");
+            ui.log("Printing Job " + id + " finished printing (Semaphore)");
 
         } catch (InterruptedException e) {
-            ui.log("Thread " + id + " interrupted");
+            ui.log("Printing Job " + id + " interrupted");
 
         } finally {
-            if (locked) {
-                ui.log("Thread " + id + " released printer (Semaphore)");
+            synchronized (this) {
+                queue.poll(); // remove from queue
+                ui.log("Printing Job " + id + " released printer");
 
-                // 🔓 release printer
-                sem.unlock();
+                notifyAll(); // wake next job
             }
+
+            sem.unlock();
         }
     }
 
-    // ================= MONITOR (PRINTER SYSTEM) =================
+    // ================= MONITOR + QUEUE =================
     public synchronized void useMonitorResource(int id) {
 
-        try {
-            ui.updateThreadState(id, "BLOCKED");
-            ui.log("Thread " + id + " waiting for printer (Monitor)");
+        queue.add(id);
+        ui.log("Printing Job " + id + " added to queue");
 
-            // wait until printer is available
-            while (availablePrinters == 0) {
+        try {
+            // WAIT FOR TURN + RESOURCE
+            while (!available || queue.peek() != id) {
+                ui.updateThreadState(id, "BLOCKED");
+                ui.log("Printing Job " + id + " waiting (Monitor)");
                 wait();
             }
 
-            // take printer
-            availablePrinters--;
+            // ENTER MONITOR
+            available = false;
 
             ui.updateThreadState(id, "RUNNING");
-            ui.log("Thread " + id + " started printing (Monitor)");
-            ui.log("Printers left: " + availablePrinters);
+            ui.log("Printing Job " + id + " started printing (Monitor)");
 
-            // simulate printing
+            // PRINT
             for (int i = 1; i <= 3; i++) {
-                ui.log("Thread " + id + " printing page " + i);
-                Thread.sleep(500);
+                ui.log("Printing Job " + id + " printing page " + i);
+                Thread.sleep(1000);
             }
 
-            ui.log("Thread " + id + " finished printing (Monitor)");
-
-            // release printer
-            availablePrinters++;
-
-            ui.log("Thread " + id + " released printer (Monitor)");
-            ui.log("Printers available: " + availablePrinters);
-
-            // 🔔 wake ALL waiting threads (important)
-            notifyAll();
+            ui.log("Printing Job " + id + " finished printing (Monitor)");
 
         } catch (InterruptedException e) {
-            ui.log("Thread " + id + " interrupted (Monitor)");
+            ui.log("Printing Job " + id + " interrupted (Monitor)");
+
+        } finally {
+            queue.poll();
+            available = true;
+
+            ui.log("Printing Job " + id + " released printer");
+
+            notifyAll();
         }
     }
 }
