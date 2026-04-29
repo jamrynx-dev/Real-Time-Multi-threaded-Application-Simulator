@@ -5,7 +5,6 @@ public class SimThread implements Runnable {
     private int id;
     private SimulatorUI ui;
     private SharedResource resource;
-    private boolean finished = false;
 
     public SimThread(int id, SimulatorUI ui, SharedResource resource) {
         this.id = id;
@@ -13,14 +12,14 @@ public class SimThread implements Runnable {
         this.resource = resource;
     }
 
-    public boolean isFinished() {
-        return finished;
+    public void setResource(SharedResource resource) {
+        this.resource = resource;
     }
 
     private void updateState(String state) {
         SwingUtilities.invokeLater(() -> {
             ui.updateThreadState(id, state);
-            ui.log("Thread " + id + " → " + state);
+            ui.log("Printing Job " + id + " → " + state);
         });
     }
 
@@ -29,6 +28,9 @@ public class SimThread implements Runnable {
         try {
             updateState("READY");
             Thread.sleep(500);
+
+            // REQUEST RESOURCE (IMPORTANT)
+            ui.log("Printing Job " + id + " requesting printer");
 
             if (ui.getSyncType().equals("Semaphore")) {
                 resource.useSemaphoreResource(id);
@@ -39,7 +41,7 @@ public class SimThread implements Runnable {
             updateState("TERMINATED");
 
         } catch (InterruptedException e) {
-                 updateState("BLOCKED");
+            updateState("BLOCKED");
         }
     }
 }
